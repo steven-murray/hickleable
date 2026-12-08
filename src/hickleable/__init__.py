@@ -177,7 +177,9 @@ def hickleable(
                         raise TypeError(
                             f"__gethstate__ must return a dictionary. Got {state} with type {type(state)} from {type(py_obj)}."
                         )
-                elif hasattr(py_obj, "__getstate__"):
+                # Since Python 3.11 every object has a default __getstate__ (which
+                # returns None for an empty __dict__), so only use a custom one.
+                elif type(py_obj).__getstate__ is not object.__getstate__:
                     state = py_obj.__getstate__()
                     if not isinstance(state, dict):
                         raise TypeError(

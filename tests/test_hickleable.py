@@ -195,6 +195,16 @@ def test_bad_getstate(tmpdir):
 
 
 @hickleable()
+class Empty:
+    pass
+
+
+def test_empty_instance(tmpdir):
+    hickle.dump(Empty(), tmpdir / "test.h5")
+    assert isinstance(hickle.load(tmpdir / "test.h5"), Empty)
+
+
+@hickleable()
 class ClassWithBadGetHState:
     def __gethstate__(self):
         return 1
