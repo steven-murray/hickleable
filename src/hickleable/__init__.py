@@ -9,18 +9,19 @@ from __future__ import annotations
 import hickle
 import inspect
 import warnings
+from collections.abc import Iterable
 from functools import cached_property
 from h5py import AttributeManager, Group
 from hickle.lookup import LoaderManager, PyContainer
 from pathlib import Path
-from typing import Any, Callable, Iterable, List, Tuple
+from typing import Any, Callable
 
 try:
     import attrs
 except ImportError:
     attrs = None
 
-DumpOutput = Tuple[Group, List[Tuple[str, Any, dict, dict]]]
+DumpOutput = tuple[Group, list[tuple[str, Any, dict, dict]]]
 DumpFunctionType = Callable[[Any, Group, str], DumpOutput]
 
 try:
