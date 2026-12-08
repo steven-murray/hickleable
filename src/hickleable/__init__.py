@@ -9,12 +9,12 @@ from __future__ import annotations
 import hickle
 import inspect
 import warnings
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from functools import cached_property
 from h5py import AttributeManager, Group
 from hickle.lookup import LoaderManager, PyContainer
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 try:
     import attrs
