@@ -9,18 +9,19 @@ from __future__ import annotations
 import hickle
 import inspect
 import warnings
+from collections.abc import Callable, Iterable
 from functools import cached_property
 from h5py import AttributeManager, Group
 from hickle.lookup import LoaderManager, PyContainer
 from pathlib import Path
-from typing import Any, Callable, Iterable, List, Tuple
+from typing import Any
 
 try:
     import attrs
 except ImportError:
     attrs = None
 
-DumpOutput = Tuple[Group, List[Tuple[str, Any, dict, dict]]]
+DumpOutput = tuple[Group, list[tuple[str, Any, dict, dict]]]
 DumpFunctionType = Callable[[Any, Group, str], DumpOutput]
 
 try:
@@ -176,7 +177,9 @@ def hickleable(
                         raise TypeError(
                             f"__gethstate__ must return a dictionary. Got {state} with type {type(state)} from {type(py_obj)}."
                         )
-                elif hasattr(py_obj, "__getstate__"):
+                # Since Python 3.11 every object has a default __getstate__ (which
+                # returns None for an empty __dict__), so only use a custom one.
+                elif type(py_obj).__getstate__ is not object.__getstate__:
                     state = py_obj.__getstate__()
                     if not isinstance(state, dict):
                         raise TypeError(
