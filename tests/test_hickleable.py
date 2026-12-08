@@ -164,6 +164,8 @@ def test_with_metadata(tmpdir):
     c = hickle.load(fl)
 
     assert c.name == "ivan"
+    # Dumping must not strip metadata attributes from the original object.
+    assert b.name == "ivan"
 
     with pytest.warns(UserWarning, match="Ignoring metadata key non-existent"):
         bb = hickleable(metadata_keys=["non-existent"], hkl_str="!ignore!")(B)
@@ -202,6 +204,61 @@ class Empty:
 def test_empty_instance(tmpdir):
     hickle.dump(Empty(), tmpdir / "test.h5")
     assert isinstance(hickle.load(tmpdir / "test.h5"), Empty)
+
+
+@hickleable()
+class Slotted:
+    __slots__ = ("x", "__private", "unset")
+
+    def __init__(self, x):
+        self.x = x
+        self.__private = x * 2
+
+    def private(self):
+        return self.__private
+
+
+@hickleable()
+class SlottedChild(Slotted):
+    __slots__ = "y"
+
+    def __init__(self, x, y):
+        super().__init__(x)
+        self.y = y
+
+
+@hickleable()
+class SlotsAndDict(Slotted):
+    def __init__(self, x, z):
+        super().__init__(x)
+        self.z = z
+
+
+def test_slots(tmpdir):
+    hickle.dump(Slotted(3), tmpdir / "test.h5")
+    new = hickle.load(tmpdir / "test.h5")
+
+    assert isinstance(new, Slotted)
+    assert new.x == 3
+    assert new.private() == 6
+    assert not hasattr(new, "unset")
+
+
+def test_slots_inherited(tmpdir):
+    hickle.dump(SlottedChild(3, "a"), tmpdir / "test.h5")
+    new = hickle.load(tmpdir / "test.h5")
+
+    assert isinstance(new, SlottedChild)
+    assert (new.x, new.y, new.private()) == (3, "a", 6)
+
+
+def test_slots_and_dict(tmpdir):
+    hickle.dump(SlotsAndDict(3, [1, 2]), tmpdir / "test.h5")
+    new = hickle.load(tmpdir / "test.h5")
+
+    assert isinstance(new, SlotsAndDict)
+    assert (new.x, new.z, new.private()) == (3, [1, 2], 6)
+    assert vars(new) == {"z": [1, 2]}
 
 
 @hickleable()

@@ -16,11 +16,6 @@ from hickle.lookup import LoaderManager, PyContainer
 from pathlib import Path
 from typing import Any
 
-try:
-    import attrs
-except ImportError:
-    attrs = None
-
 DumpOutput = tuple[Group, list[tuple[str, Any, dict, dict]]]
 DumpFunctionType = Callable[[Any, Group, str], DumpOutput]
 
@@ -28,6 +23,37 @@ try:
     import yaml
 except ImportError:
     yaml = None
+
+
+def _slot_names(cls: type) -> list[str]:
+    """Return the (mangled) names of all slot attributes defined on a class's MRO."""
+    names = []
+    for klass in cls.__mro__:
+        slots = klass.__dict__.get("__slots__", ())
+        if isinstance(slots, str):
+            slots = (slots,)
+        for name in slots:
+            if name in ("__dict__", "__weakref__"):
+                continue
+            if name.startswith("__") and not name.endswith("__"):
+                stripped = klass.__name__.lstrip("_")
+                if stripped:
+                    name = f"_{stripped}{name}"
+            if name not in names:
+                names.append(name)
+    return names
+
+
+def _default_state(obj: Any) -> dict:
+    """Get the state of an object from its ``__dict__`` and any set slots."""
+    state = dict(getattr(obj, "__dict__", {}))
+    for name in _slot_names(type(obj)):
+        try:
+            state[name] = getattr(obj, name)
+        except AttributeError:
+            # Slot declared but never set.
+            pass
+    return state
 
 
 class _LoadContainer(PyContainer):  # noqa: N801
@@ -78,7 +104,12 @@ class _LoadContainer(PyContainer):  # noqa: N801
         elif hasattr(new_instance, "__setstate__"):
             new_instance.__setstate__(self._content)
         else:
-            new_instance.__dict__.update(self._content)
+            slots = set(_slot_names(self.object_type))
+            for k, v in self._content.items():
+                if k in slots:
+                    object.__setattr__(new_instance, k, v)
+                else:
+                    new_instance.__dict__[k] = v
 
         if hasattr(new_instance, "__attrs_post_init__"):
             new_instance.__attrs_post_init__()
@@ -107,10 +138,11 @@ def hickleable(
     ``__gethstate__`` and ``__sethstate__`` methods on your class. The ``__gethstate__``
     method should return a dictionary that has all the state of the class in it.
     By default, this function uses the ``__getstate__`` method if ``__gethstate__`` does
-    not exist, and if that doesn't exist either, it will simply use the ``__dict__``
-    attribute. Similarly, ``__sethstate__`` should be reverse -- it should accept a dict
-    of state, and update the object instance's ``__dict__`` attribute to set the state.
-    If not present, ``__setstate__`` will be used.
+    not exist, and if that doesn't exist either, it will use the ``__dict__``
+    attribute together with any ``__slots__`` attributes that are set. Similarly,
+    ``__sethstate__`` should be reverse -- it should accept a dict of state, and update
+    the object instance to set the state. If not present, ``__setstate__`` will be
+    used, and failing that the state is written back to ``__dict__`` and slots.
 
 
     Parameters
@@ -185,12 +217,11 @@ def hickleable(
                         raise TypeError(
                             f"__getstate__ must return a dictionary. Got {state} with type {type(state)} from {type(py_obj)}."
                         )
-                elif py_obj.__dict__ is not None:
-                    state = py_obj.__dict__
-                elif attrs is not None and attrs.has(py_obj):
-                    state = attrs.asdict(py_obj)
                 else:
-                    state = {}
+                    state = _default_state(py_obj)
+
+                # Copy, so popping metadata doesn't mutate the object being dumped.
+                state = dict(state)
 
                 for k in metadata_keys or []:
                     if k in state:
